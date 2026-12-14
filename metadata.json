@@ -1,0 +1,6 @@
+{
+  "name": "Elemental Arena",
+  "description": "3D third-person elemental arena combat with 1v1 duels, 2v2 team battles, smart AI bots, and WebRTC multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
