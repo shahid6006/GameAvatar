@@ -33,6 +33,7 @@ interface ArenaHUDProps {
   onTouchFly: (held: boolean) => void;
   onTouchMove: (mx: number, mz: number) => void;
   onTouchLook: (dx: number, dy: number) => void;
+  onChangeSensitivity: (val: number) => void;
   onRematch: () => void;
   onExitToMenu: () => void;
 }
@@ -61,6 +62,7 @@ export function createPresetLayout(preset: 'mobile' | 'desktop'): CustomHUDLayou
       nameplateScale: 0.7,
       showSelfNameplate: false,
       attackArcLayout: 'arc',
+      cameraSensitivity: 1.35,
     };
   }
   return {
@@ -74,6 +76,7 @@ export function createPresetLayout(preset: 'mobile' | 'desktop'): CustomHUDLayou
     nameplateScale: 0.88,
     showSelfNameplate: false,
     attackArcLayout: 'grid',
+    cameraSensitivity: 1.0,
   };
 }
 
@@ -98,6 +101,8 @@ function loadSavedHUDLayout(isMobile: boolean): CustomHUDLayout {
       attackArcLayout: parsed.attackArcLayout === 'grid' || parsed.attackArcLayout === 'arc'
         ? parsed.attackArcLayout
         : fallback.attackArcLayout,
+      cameraSensitivity:
+        typeof parsed.cameraSensitivity === 'number' ? parsed.cameraSensitivity : fallback.cameraSensitivity,
     };
   } catch {
     return fallback;
@@ -121,6 +126,7 @@ export const ArenaHUD: React.FC<ArenaHUDProps> = ({
   onTouchFly,
   onTouchMove,
   onTouchLook,
+  onChangeSensitivity,
   onRematch,
   onExitToMenu,
 }) => {
@@ -133,6 +139,8 @@ export const ArenaHUD: React.FC<ArenaHUDProps> = ({
   const [selectedWidget, setSelectedWidget] = useState<HUDWidgetId | 'names'>('attacks');
   const [layout, setLayout] = useState<CustomHUDLayout>(() => loadSavedHUDLayout(isInitialMobile));
   const [stickOffset, setStickOffset] = useState({ x: 0, y: 0 });
+  const sensitivityCbRef = useRef(onChangeSensitivity);
+  sensitivityCbRef.current = onChangeSensitivity;
 
   // Multi-touch independent identifiers so Move + Look + Jump + Attack work simultaneously
   const stickTouchId = useRef<number | null>(null);
@@ -155,6 +163,10 @@ export const ArenaHUD: React.FC<ArenaHUDProps> = ({
       'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 900;
     setTouchMode(hasTouch);
   }, []);
+
+  useEffect(() => {
+    sensitivityCbRef.current(layout.cameraSensitivity);
+  }, [layout.cameraSensitivity]);
 
   useEffect(() => {
     try {
@@ -367,6 +379,37 @@ export const ArenaHUD: React.FC<ArenaHUDProps> = ({
             }
           }}
         />
+      )}
+
+      {/* 0.5 Free Fire / PUBG Dynamic Center Aim Crosshair Reticle */}
+      {!editingHud && !hud.result && hud.countdownText === null && local && localCfg && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-center"
+        >
+          <div className="relative h-7 w-7 flex items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+            <span
+              className="h-1 w-1 rounded-full bg-white"
+              style={{ boxShadow: `0 0 6px ${localCfg.primaryColor}` }}
+            />
+            <span
+              className="absolute top-0 left-1/2 -translate-x-1/2 w-[1.5px] h-1.5 rounded-full"
+              style={{ backgroundColor: localCfg.primaryColor }}
+            />
+            <span
+              className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[1.5px] h-1.5 rounded-full"
+              style={{ backgroundColor: localCfg.primaryColor }}
+            />
+            <span
+              className="absolute left-0 top-1/2 -translate-y-1/2 h-[1.5px] w-1.5 rounded-full"
+              style={{ backgroundColor: localCfg.primaryColor }}
+            />
+            <span
+              className="absolute right-0 top-1/2 -translate-y-1/2 h-[1.5px] w-1.5 rounded-full"
+              style={{ backgroundColor: localCfg.primaryColor }}
+            />
+          </div>
+        </div>
       )}
 
       {/* 1. Floating 3D-Projected Overhead Fighter Bars & Names (scalable & optionally hidden for local player) */}
@@ -923,13 +966,30 @@ export const ArenaHUD: React.FC<ArenaHUDProps> = ({
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
-              Names
+              Names & Aim
             </button>
           </div>
 
-          {/* Sliders for Selected Control or Overhead Names */}
+          {/* Sliders for Selected Control or Overhead Names & Aim Sensitivity */}
           {selectedWidget === 'names' ? (
             <div className="mt-3 flex flex-col gap-2.5 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-300 font-medium">Aim / Camera Speed</span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.5}
+                  step={0.1}
+                  value={layout.cameraSensitivity}
+                  onChange={(e) =>
+                    setLayout((p) => ({ ...p, cameraSensitivity: Number(e.target.value) }))
+                  }
+                  className="w-36 accent-amber-400"
+                />
+                <span className="font-mono-num text-[11px] text-amber-300 w-9 text-right">
+                  {layout.cameraSensitivity.toFixed(1)}x
+                </span>
+              </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-slate-300 font-medium">Overhead Name Size</span>
                 <input

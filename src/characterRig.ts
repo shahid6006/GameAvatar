@@ -113,23 +113,23 @@ const NINJA_PALETTES: Record<ElementId, NinjaOutfitPalette> = {
     roughness: 0.42,
   },
   fire: {
-    tunic: 0x18181b,       // Charcoal black
-    vestAccent: 0x991b1b,  // Crimson red
-    trouser: 0x141417,
-    mask: 0x111113,
-    trim: 0xf97316,        // Ember-orange gear
-    clothPrimary: 0xdc2626,
+    tunic: 0x991b1b,       // Rich crimson battle robe (matches reference hooded robe!)
+    vestAccent: 0x7f1d1d,  // Deep scarlet cloak trim
+    trouser: 0x1c1917,
+    mask: 0x18181b,
+    trim: 0xf97316,        // Ember-orange accents
+    clothPrimary: 0xb91c1c,
     clothSecondary: 0xfb923c,
     hair: 0x171111,
     skin: 0xd4ad92,
-    metalness: 0.52,
-    roughness: 0.42,
+    metalness: 0.45,
+    roughness: 0.48,
   },
   air: {
-    tunic: 0xf1f5f9,       // Crisp white
-    vestAccent: 0x94a3b8,  // Light-gray nomad robe
-    trouser: 0xdbeafe,
-    mask: 0xe2e8f0,
+    tunic: 0xe2e8f0,       // Crisp nomad white-silver robe
+    vestAccent: 0x94a3b8,  // Slate cloak drape
+    trouser: 0xcbd5e1,
+    mask: 0x475569,
     trim: 0x38bdf8,        // Sky-cyan accents
     clothPrimary: 0x7dd3fc,
     clothSecondary: 0xf8fafc,
@@ -139,10 +139,10 @@ const NINJA_PALETTES: Record<ElementId, NinjaOutfitPalette> = {
     roughness: 0.52,
   },
   light: {
-    tunic: 0xf8fafc,       // Radiant white
-    vestAccent: 0xe2e8f0,
-    trouser: 0xf1f5f9,
-    mask: 0xf8fafc,
+    tunic: 0xf8fafc,       // Radiant white robe
+    vestAccent: 0xfde047,  // Gold cloak trim
+    trouser: 0xe2e8f0,
+    mask: 0xf1f5f9,
     trim: 0xfacc15,        // Bright gold
     clothPrimary: 0xfde047,
     clothSecondary: 0xffffff,
@@ -152,8 +152,8 @@ const NINJA_PALETTES: Record<ElementId, NinjaOutfitPalette> = {
     roughness: 0.24,
   },
   mirror: {
-    tunic: 0x111827,       // Obsidian
-    vestAccent: 0x334155,
+    tunic: 0x1e293b,       // Obsidian-slate robe
+    vestAccent: 0x475569,
     trouser: 0x0f172a,
     mask: 0x18181b,
     trim: 0xe2e8f0,        // Reflective chrome
@@ -166,8 +166,8 @@ const NINJA_PALETTES: Record<ElementId, NinjaOutfitPalette> = {
     isChrome: true,
   },
   blood: {
-    tunic: 0x450a0a,       // Dark maroon
-    vestAccent: 0x2b0909,
+    tunic: 0x450a0a,       // Dark maroon robe
+    vestAccent: 0x7f1d1d,
     trouser: 0x220709,
     mask: 0x1f0608,
     trim: 0xdc2626,        // Crimson trim
@@ -344,14 +344,6 @@ export function buildMartialRig(
     opacity: isDecoy ? 0.6 : 1,
   });
 
-  const hairMat = new THREE.MeshStandardMaterial({
-    color: pal.hair,
-    roughness: 0.64,
-    metalness: 0.08,
-    transparent: isDecoy,
-    opacity: isDecoy ? 0.58 : 1,
-  });
-
   const glowMat = new THREE.MeshStandardMaterial({
     color: cfg.secondaryColor,
     emissive: cfg.emissiveColor,
@@ -420,44 +412,45 @@ export function buildMartialRig(
   pouch.rotation.z = -0.15;
   hipGroup.add(pouch);
 
-  // Flowing side waist sashes & rear ninja tunic split coat-tails
-  const isFlowing = element === 'air' || element === 'water';
-  const sashLen = isFlowing ? 0.28 : 0.22;
+  // Flowing side waist sashes & long split battle robe coat-tails (flares wide on spins & kicks!)
+  const sashLen = 0.26;
   for (const s of [-1, 1] as const) {
     clothChains.push(
       createClothChain(
         hipGroup,
-        new THREE.Vector3(s * 0.21, 0.03, -0.06),
+        new THREE.Vector3(s * 0.22, 0.04, -0.04),
         4,
         sashLen,
-        0.15,
-        0.07,
-        clothMatB,
-        0.2,
-        s * 0.08,
-        44,
-        1.25,
+        0.22,
+        0.13,
+        fabricMat,
+        0.22,
+        s * 0.14,
+        38,
+        1.45,
         s === -1 ? 0.3 : 1.7,
       ),
     );
   }
-  // Rear tunic hem flap
-  clothChains.push(
-    createClothChain(
-      hipGroup,
-      new THREE.Vector3(0, 0.03, -0.19),
-      3,
-      0.21,
-      0.34,
-      0.22,
-      vestMat,
-      0.22,
-      0,
-      48,
-      1.15,
-      0.9,
-    ),
-  );
+  // Long Rear Split Battle Cloak Coat-Tails
+  for (const s of [-1, 1] as const) {
+    clothChains.push(
+      createClothChain(
+        hipGroup,
+        new THREE.Vector3(s * 0.11, 0.04, -0.19),
+        4,
+        0.24,
+        0.24,
+        0.15,
+        vestMat,
+        0.26,
+        s * 0.06,
+        40,
+        1.5,
+        0.8 + s * 0.35,
+      ),
+    );
+  }
 
   // 4. Sculpted Muscular Shinobi Torso, Crossed Lapel Vest & Ninja Scarf
   const torso = new THREE.Group();
@@ -508,33 +501,36 @@ export function buildMartialRig(
   chestSeal.position.set(0, 0.44, 0.215);
   torso.add(chestSeal);
 
-  // Wrapped Ninja Neck Scarf / Cowl Collar
-  const scarfCollar = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.068, 12, 22), clothMatA);
+  // Draped Martial Mantle / Hooded Cloak Collar over Shoulders
+  const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.32, 0.14, 18, 1, true), fabricMat);
+  mantle.scale.set(1.08, 1.0, 0.88);
+  mantle.position.set(0, 0.58, 0.0);
+  torso.add(mantle);
+
+  const scarfCollar = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.068, 12, 22), clothMatA);
   scarfCollar.rotation.x = Math.PI / 2 + 0.08;
   scarfCollar.position.set(0, 0.62, 0.01);
   torso.add(scarfCollar);
 
-  // Long Flowing Ninja Scarf Tail
-  const scarfSegs = element === 'air' || element === 'fire' ? 6 : 5;
-  const scarfLen = element === 'air' ? 0.26 : 0.22;
+  // Flowing Back Cloak / Scarf Tail
   clothChains.push(
     createClothChain(
       torso,
-      new THREE.Vector3(0.03, 0.58, -0.18),
-      scarfSegs,
-      scarfLen,
-      0.24,
-      0.1,
+      new THREE.Vector3(0, 0.58, -0.19),
+      5,
+      0.23,
+      0.28,
+      0.13,
       clothMatA,
-      0.32,
-      0.04,
+      0.3,
+      0.0,
       36,
-      1.5,
+      1.55,
       0,
     ),
   );
 
-  // 5. Smooth Human Head, Shinobi Face Mask, Forehead Protector & Trailing Headband Tails
+  // 5. Smooth Human Head + Draped Elemental Battle Hood / Cowl + Glowing Eyes
   const head = new THREE.Group();
   head.position.set(0, 0.66, 0.01);
   torso.add(head);
@@ -544,85 +540,73 @@ export function buildMartialRig(
   head.add(neck);
 
   // Smooth anatomical cranium + jaw
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.178, 20, 16), skinMat);
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.172, 20, 16), skinMat);
   cranium.position.y = 0.22;
-  cranium.scale.set(0.92, 1.06, 0.98);
+  cranium.scale.set(0.92, 1.05, 0.98);
   cranium.castShadow = !isDecoy;
   head.add(cranium);
 
-  // Wrapped Shinobi Face Mask covering lower face (nose bridge, cheeks, jaw)
+  // Lower Face Mask / Shadowed Cowl Interior
   const faceMask = new THREE.Mesh(
-    new THREE.SphereGeometry(0.184, 18, 14, 0, Math.PI * 2, Math.PI * 0.46, Math.PI * 0.54),
+    new THREE.SphereGeometry(0.178, 18, 14, 0, Math.PI * 2, Math.PI * 0.46, Math.PI * 0.54),
     maskMat,
   );
   faceMask.position.set(0, 0.215, 0.008);
-  faceMask.scale.set(0.94, 1.06, 1.02);
+  faceMask.scale.set(0.94, 1.05, 1.02);
   head.add(faceMask);
 
-  // Expressive sharp eyes + subtle brow shadow
+  // Expressive sharp eyes glowing softly beneath the hood brim
   for (const s of [-1, 1] as const) {
-    const eyeBg = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.032, 4, 8), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+    const eyeBg = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.014, 0.032, 4, 8),
+      new THREE.MeshBasicMaterial({ color: 0x0f172a }),
+    );
     eyeBg.rotation.z = Math.PI / 2 + s * -0.18;
-    eyeBg.position.set(s * 0.058, 0.242, 0.165);
+    eyeBg.position.set(s * 0.058, 0.242, 0.16);
     head.add(eyeBg);
 
     const iris = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), glowMat);
-    iris.position.set(s * 0.056, 0.242, 0.174);
+    iris.position.set(s * 0.056, 0.242, 0.168);
     head.add(iris);
   }
 
-  // Ninja Forehead Protector Headband (cloth wrap + curved brushed-metal plate)
-  const headbandWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.182, 0.068, 20), clothMatA);
-  headbandWrap.scale.set(0.95, 1.0, 1.02);
-  headbandWrap.position.y = 0.305;
-  head.add(headbandWrap);
-
-  const metalPlate = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.188, 0.188, 0.056, 12, 1, false, -0.45, 0.9),
-    trimMat,
+  // Sculpted Draped Battle Hood / Cowl (wraps crown, temples & sweeps back cleanly!)
+  const hoodOuter = new THREE.Mesh(
+    new THREE.SphereGeometry(0.215, 20, 16, Math.PI * 0.22, Math.PI * 1.56, 0, Math.PI * 0.72),
+    fabricMat,
   );
-  metalPlate.position.set(0, 0.305, 0.008);
-  head.add(metalPlate);
+  hoodOuter.rotation.y = Math.PI * 0.5;
+  hoodOuter.position.set(0, 0.225, -0.025);
+  hoodOuter.scale.set(1.04, 1.08, 1.02);
+  hoodOuter.castShadow = !isDecoy;
+  head.add(hoodOuter);
 
-  const plateCrest = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), glowMat);
-  plateCrest.position.set(0, 0.305, 0.193);
-  head.add(plateCrest);
+  // Hood Brim / Forehead Fold + Pointed Rear Hood Peak
+  const hoodBrim = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.036, 10, 22, Math.PI * 1.35), clothMatA);
+  hoodBrim.rotation.set(0.35, 0, -Math.PI * 0.17);
+  hoodBrim.position.set(0, 0.275, 0.065);
+  head.add(hoodBrim);
 
-  // Smooth Sculpted Hair Crown + Swept Shinobi Hair Locks
-  const hairCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.188, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.48),
-    hairMat,
-  );
-  hairCrown.position.set(0, 0.25, -0.015);
-  hairCrown.scale.set(0.96, 1.05, 1.04);
-  head.add(hairCrown);
+  const hoodPoint = new THREE.Mesh(new THREE.ConeGeometry(0.135, 0.28, 10), fabricMat);
+  hoodPoint.rotation.x = -Math.PI * 0.62;
+  hoodPoint.position.set(0, 0.26, -0.2);
+  head.add(hoodPoint);
 
-  // Layered spiky/swept hair locks framing the headband (natural anime/action silhouette)
-  const lockAngles = [-0.85, -0.45, 0, 0.45, 0.85, -1.35, 1.35];
-  for (let i = 0; i < lockAngles.length; i++) {
-    const a = lockAngles[i];
-    const lock = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.16, 7), hairMat);
-    lock.position.set(Math.sin(a) * 0.13, 0.37, -Math.cos(a) * 0.11 - 0.03);
-    lock.rotation.x = -0.55 - (i % 2) * 0.2;
-    lock.rotation.z = -Math.sin(a) * 0.45;
-    head.add(lock);
-  }
-
-  // Dual Trailing Ninja Headband Cloth Tails (flowing dynamically!)
+  // Dual Trailing Hood/Headband Ribbons (flowing dynamically!)
   for (const s of [-1, 1] as const) {
     clothChains.push(
       createClothChain(
         head,
-        new THREE.Vector3(s * 0.045, 0.295, -0.18),
+        new THREE.Vector3(s * 0.05, 0.22, -0.2),
         4,
         0.17,
-        0.065,
-        0.025,
-        clothMatA,
-        0.26,
+        0.075,
+        0.028,
+        clothMatB,
+        0.28,
         s * 0.12,
-        42,
-        1.45,
+        40,
+        1.5,
         0.6 + s * 0.4,
       ),
     );
@@ -965,56 +949,48 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
       }
 
       case 'air_sling':
-      case 'mirror_shard': {
-        // Wide sweeping spinning crescent-slash
-        bodyYawSpin = isWindup ? -0.55 * p : isRelease ? Math.PI * 1.45 * p : 0;
-        torsoYaw = isWindup ? 0.92 : -0.96 * ease;
-        torsoLeanX = 0.28 * ease;
-        rShZ = isWindup ? -1.45 : -0.85 * ease;
-        rShX = isWindup ? 0.42 : -1.58 * ease;
-        rElX = isWindup ? -0.95 : -0.06;
-        lShZ = 0.55 * ease;
+      case 'mirror_shard':
+      case 'water_whip':
+      case 'water_frost': {
+        // Signature Flow-Elements High Spinning Crescent / Roundhouse Kick!
+        bodyY = isWindup ? -0.14 : 0.18 * ease;
+        bodyYawSpin = isWindup ? -0.65 * p : isRelease ? Math.PI * 1.85 * p : 0;
+        bodyBankZ = isRelease ? -0.36 * ease : 0;
+        torsoLeanX = isWindup ? 0.2 : -0.34 * ease;
+        torsoYaw = isWindup ? 0.85 : -0.82 * ease;
+        rHipX = isWindup ? 0.35 : -1.52 * ease; // High sweeping kick leg extended!
+        rKneeX = isWindup ? 0.85 : 0.06;
+        lHipX = 0.22 * ease;
+        lKneeX = 0.22;
+        lShZ = 1.1 * ease;
+        rShZ = -1.25 * ease;
+        lShX = -0.65 * ease;
+        rShX = isWindup ? 0.42 : -1.15 * ease;
+        rElX = -0.15;
         break;
       }
 
       case 'air_flurry':
       case 'fire_phoenix': {
-        // Spinning aerial hurricane kick & soaring phoenix dive!
+        // Spinning aerial hurricane kick & soaring jet dive!
         bodyYawSpin = (isRelease || s.actionPhase === 'recovery') ? elapsed * 14 : -0.6 * p;
-        torsoLeanX = 0.64 * ease;
-        headPitch = -0.36 * ease;
+        torsoLeanX = 0.68 * ease;
+        headPitch = -0.38 * ease;
         lShZ = 1.45 * ease;
         rShZ = -1.45 * ease;
         lShX = -1.15 + Math.sin(elapsed * 28) * 0.75;
         rShX = -1.15 - Math.sin(elapsed * 28) * 0.75;
-        lHipX = -0.78 * ease; // Extended roundhouse / hurricane kick leg!
-        lKneeX = 0.14;
-        rHipX = 0.38 * ease;
-        rKneeX = 0.65 * ease;
-        break;
-      }
-
-      case 'water_whip':
-      case 'water_frost': {
-        // Flowing Tai-Chi spiral arc -> crisp upward / downward wave whip
-        bodyY = isWindup ? 0.08 : -0.2 * ease;
-        bodyYawSpin = isWindup ? 0.4 * p : -0.45 * ease;
-        torsoYaw = isWindup ? 0.55 : -0.62 * ease;
-        lShX = isWindup ? -1.95 : -0.82 * ease;
-        rShX = isWindup ? -1.65 : -1.05 * ease;
-        lShZ = isWindup ? 0.62 : -0.24;
-        rShZ = isWindup ? -0.62 : 0.24;
-        lElX = isWindup ? -0.7 : -0.18;
-        rElX = isWindup ? -0.7 : -0.18;
-        lKneeX = isWindup ? 0.22 : 0.62 * ease;
-        rKneeX = isWindup ? 0.22 : 0.62 * ease;
+        lHipX = -1.15 * ease;
+        lKneeX = 0.08;
+        rHipX = 0.45 * ease;
+        rKneeX = 0.55 * ease;
         break;
       }
 
       case 'light_pulse':
       case 'light_lance':
       case 'blood_tether': {
-        // Focused shinobi dual-seal aim -> piercing beam / tether projection
+        // Focused martial dual-seal aim -> piercing beam / tether projection
         torsoLeanX = 0.24 * ease;
         torsoYaw = isWindup ? -0.35 * p : 0.12 * ease;
         lShX = (isWindup ? -1.05 : -1.62) * ease;
@@ -1030,7 +1006,7 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
       }
 
       case 'mirror_guard': {
-        // Crossed shinobi parry guard -> parting prism sweep
+        // Crossed parry guard -> parting sweep
         bodyY = -0.1 * ease;
         lShX = -1.45 * ease;
         rShX = -1.45 * ease;
@@ -1058,11 +1034,11 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
       }
 
       case 'wall_launch': {
-        // Deep front kick / heavy double-palm launch strike!
+        // Deep high-kick / heavy double-palm launch strike!
         bodyY = -0.14 * ease;
         torsoLeanX = isWindup ? -0.18 : 0.42 * ease;
-        rHipX = isWindup ? 0.35 : -1.18 * ease;
-        rKneeX = isWindup ? 0.95 : 0.12;
+        rHipX = isWindup ? 0.35 : -1.28 * ease;
+        rKneeX = isWindup ? 0.95 : 0.08;
         lShX = -1.62 * ease;
         rShX = -1.62 * ease;
         lElX = -0.1;
@@ -1077,17 +1053,18 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
       }
     }
   } else if (s.actionPhase === 'dash') {
-    // Classic shinobi aerodynamic sprint/dash + swept arms
-    torsoLeanX = 0.68;
-    headPitch = -0.42;
-    lShX = 0.92;
-    rShX = 0.92;
-    lShZ = 0.26;
-    rShZ = -0.26;
-    lHipX = -0.52;
-    rHipX = 0.44;
-    lKneeX = 0.48;
-    rKneeX = 0.22;
+    // Low Jet-Propulsion Lunge (matches Screenshot 2: crouched forward torso, extended rear leg, jet palms!)
+    bodyY = -0.22;
+    torsoLeanX = 0.78;
+    headPitch = -0.48;
+    lShX = 1.05;
+    rShX = 1.05;
+    lShZ = 0.3;
+    rShZ = -0.3;
+    lHipX = -0.82;
+    rHipX = 0.68;
+    lKneeX = 0.95;
+    rKneeX = 0.14;
   } else if (s.isFlying) {
     // Smooth ninja aerial flight / sky glide pose
     const movingAir = speed > 2.2;

@@ -216,5 +216,6 @@ export interface CustomHUDLayout {
   nameplateScale: number;
   showSelfNameplate: boolean;
   attackArcLayout: 'arc' | 'grid';
+  cameraSensitivity: number;
 }
 

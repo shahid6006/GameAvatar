@@ -91,6 +91,7 @@ export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ArenaEngine | null>(null);
   const networkRef = useRef<ArenaNetworkManager | null>(null);
+  const savedSensitivityRef = useRef<number | null>(null);
   const [hud, setHud] = useState<HUDState>(INITIAL_HUD);
 
   const selectedCfg = ELEMENTS[selectedElement];
@@ -191,6 +192,9 @@ export default function App() {
       onHUDUpdate: (nextHud) => setHud(nextHud),
     });
     engineRef.current = engine;
+    if (savedSensitivityRef.current !== null) {
+      engine.setCameraSensitivity(savedSensitivityRef.current);
+    }
 
     return () => {
       engine.dispose();
@@ -235,6 +239,11 @@ export default function App() {
     setHud(INITIAL_HUD);
   };
 
+  const handleChangeSensitivity = useCallback((mult: number) => {
+    savedSensitivityRef.current = mult;
+    engineRef.current?.setCameraSensitivity(mult);
+  }, []);
+
   if (phase === 'fighting') {
     return (
       <div className="fixed inset-0 bg-[#0b0f17] overflow-hidden touch-none select-none">
@@ -251,6 +260,7 @@ export default function App() {
           onTouchFly={(held) => engineRef.current?.setTouchFly(held)}
           onTouchMove={(mx, mz) => engineRef.current?.setTouchMove(mx, mz)}
           onTouchLook={(dx, dy) => engineRef.current?.adjustCameraLook(dx, dy)}
+          onChangeSensitivity={handleChangeSensitivity}
           onRematch={handleRematch}
           onExitToMenu={handleExitToMenu}
         />

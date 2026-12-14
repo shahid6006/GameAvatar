@@ -50,13 +50,15 @@ const BOULDERS: BoulderDef[] = [
 ];
 
 export function groundHeightAt(x: number, z: number): number {
-  // Soft rolling open meadow terrain inside the battlefield
+  const r = Math.hypot(x, z);
+  // Keep central carved stone duel circle flat & crisp, blending smoothly into rolling meadow
+  const centerBlend = THREE.MathUtils.clamp((r - 17.5) / 6.5, 0, 1);
   let h =
-    Math.sin(x * 0.042) * Math.cos(z * 0.042) * 0.45 +
-    Math.sin(x * 0.09 + 1.2) * Math.sin(z * 0.08) * 0.14;
+    (Math.sin(x * 0.042) * Math.cos(z * 0.042) * 0.45 +
+      Math.sin(x * 0.09 + 1.2) * Math.sin(z * 0.08) * 0.14) *
+    centerBlend;
 
   // Natural distant hills/mountains rising outside the playable field
-  const r = Math.hypot(x, z);
   if (r > ARENA_RADIUS + 4) {
     const rim = r - (ARENA_RADIUS + 4);
     h +=
@@ -521,6 +523,7 @@ export class ArenaEngine {
     uGustStrength: { value: 0 },
   };
   private ambientMotes: THREE.Points | null = null;
+  private floatingMonoliths: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
 
   private worldPopups: WorldDamagePopup[] = [];
   private calloutBanners: Array<CalloutBanner & { age: number }> = [];
@@ -532,6 +535,7 @@ export class ArenaEngine {
 
   // Match flow state
   private countdownSec = 3.2;
+  private countdownFlareTimer = 0;
   private lastCountdownBeep = 4;
   private matchRunning = false;
   private matchEnded = false;
@@ -548,7 +552,10 @@ export class ArenaEngine {
   private keys = new Set<string>();
   private pointerLocked = false;
   private camYaw = Math.PI;
-  private camPitch = 0.24;
+  private camPitch = 0.22;
+  private camSensitivity = 1.15;
+  private lastMouseX: number | null = null;
+  private lastMouseY: number | null = null;
   private camCurrentPos = new THREE.Vector3(0, 6, 20);
   private camLookTarget = new THREE.Vector3(0, 2.0, 0);
   private touchMoveX = 0;
@@ -706,9 +713,17 @@ export class ArenaEngine {
     this.touchFlyHeld = held;
   }
 
+  public setCameraSensitivity(mult: number) {
+    this.camSensitivity = THREE.MathUtils.clamp(mult, 0.4, 3.2);
+  }
+
   public adjustCameraLook(dx: number, dy: number) {
-    this.camYaw -= dx * 0.0055;
-    this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0045, -0.35, 0.95);
+    // Smooth acceleration for quick 360-degree flicks + full vertical up/down range
+    const speed = Math.hypot(dx, dy);
+    const accel = 1 + Math.min(1.45, speed * 0.042);
+    const sens = 0.0068 * this.camSensitivity * accel;
+    this.camYaw -= dx * sens;
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sens * 0.88, -1.32, 1.32);
   }
 
   public triggerAbility(slot: AbilitySlotKey) {
@@ -939,6 +954,50 @@ export class ArenaEngine {
     terrain.receiveShadow = true;
     this.scene.add(terrain);
 
+    // Carved Ancient Stone Duel Circle at Center (0, 0) surrounded by the huge open meadow
+    const stoneCanvas = document.createElement('canvas');
+    stoneCanvas.width = 512;
+    stoneCanvas.height = 512;
+    const sctx = stoneCanvas.getContext('2d')!;
+    sctx.fillStyle = theme === 'citadel' ? '#566270' : theme === 'volcanic' ? '#6d5c52' : '#857d72';
+    sctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2400; i++) {
+      sctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(20,16,12,0.1)';
+      sctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    }
+    sctx.strokeStyle = 'rgba(28, 24, 20, 0.45)';
+    sctx.lineWidth = 2.5;
+    for (const rad of [65, 130, 195, 246]) {
+      sctx.beginPath();
+      sctx.arc(256, 256, rad, 0, Math.PI * 2);
+      sctx.stroke();
+    }
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      sctx.beginPath();
+      sctx.moveTo(256 + Math.cos(a) * 65, 256 + Math.sin(a) * 65);
+      sctx.lineTo(256 + Math.cos(a) * 246, 256 + Math.sin(a) * 246);
+      sctx.stroke();
+    }
+    const stoneTex = new THREE.CanvasTexture(stoneCanvas);
+    stoneTex.colorSpace = THREE.SRGBColorSpace;
+    stoneTex.anisotropy = maxAniso;
+
+    const duelRingMat = new THREE.MeshStandardMaterial({
+      map: stoneTex,
+      roughness: 0.86,
+      metalness: 0.06,
+    });
+    const duelPlatform = new THREE.Mesh(new THREE.CylinderGeometry(19.5, 20.4, 0.34, 48), duelRingMat);
+    duelPlatform.position.set(0, -0.06, 0);
+    duelPlatform.receiveShadow = true;
+    this.scene.add(duelPlatform);
+
+    const centerSeal = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.18, 32), duelRingMat);
+    centerSeal.position.set(0, 0.1, 0);
+    centerSeal.receiveShadow = true;
+    this.scene.add(centerSeal);
+
     // Subtle natural boundary stone/wildflower perimeter line at edge of playable zone (r = ARENA_RADIUS)
     const borderMat = new THREE.MeshStandardMaterial({
       color: theme === 'ruins' ? 0x65a30d : theme === 'citadel' ? 0x38bdf8 : 0xea580c,
@@ -956,6 +1015,25 @@ export class ArenaEngine {
     boundaryRing.rotation.x = -Math.PI / 2;
     boundaryRing.position.y = 0.25;
     this.scene.add(boundaryRing);
+
+    // Two slowly levitating ancient monolith stones high above the outer field (like Flow Elements sky boulders)
+    const skyRockMat = new THREE.MeshStandardMaterial({
+      color: theme === 'citadel' ? 0x475569 : 0x736355,
+      roughness: 0.9,
+      flatShading: true,
+    });
+    const monolithDefs = [
+      { x: -34, y: 18, z: -32, s: 3.6, phase: 0.2 },
+      { x: 36, y: 21, z: -26, s: 4.1, phase: 2.1 },
+    ];
+    for (const md of monolithDefs) {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(md.s, 0), skyRockMat);
+      m.scale.set(0.85, 1.45, 0.85);
+      m.position.set(md.x, md.y, md.z);
+      m.rotation.set(0.2, md.phase, 0.1);
+      this.scene.add(m);
+      this.floatingMonoliths.push({ mesh: m, baseY: md.y, phase: md.phase });
+    }
 
     // Only 3 Large Sculpted Natural Rock Boulders spaced far apart for tactical cover
     const boulderTex = createBoulderTexture(maxAniso);
@@ -1070,7 +1148,8 @@ export class ArenaEngine {
       const gx = Math.cos(angle) * rad + Math.sin(i * 1.7) * 0.9;
       const gz = Math.sin(angle) * rad + Math.cos(i * 1.3) * 0.9;
 
-      // Skip inside the 3 rock boulders
+      // Skip inside the central stone duel circle & the 3 rock boulders
+      if (Math.hypot(gx, gz) < 20.5) continue;
       if (BOULDERS.some((b) => Math.hypot(gx - b.x, gz - b.z) < b.radius + 1.2)) continue;
 
       const gy = groundHeightAt(gx, gz);
@@ -1387,9 +1466,21 @@ export class ArenaEngine {
   }
 
   private handleMouseMove(e: MouseEvent) {
-    if (this.pointerLocked || e.buttons === 2) {
-      this.camYaw -= e.movementX * 0.0028;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0024, -0.35, 0.95);
+    if (this.pointerLocked || (e.buttons & 7) !== 0) {
+      let dx = e.movementX;
+      let dy = e.movementY;
+      if (dx === 0 && dy === 0 && this.lastMouseX !== null && this.lastMouseY !== null) {
+        dx = e.clientX - this.lastMouseX;
+        dy = e.clientY - this.lastMouseY;
+      }
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      const sens = 0.0032 * this.camSensitivity;
+      this.camYaw -= dx * sens;
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sens * 0.9, -1.32, 1.32);
+    } else {
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
     }
   }
 
@@ -1556,6 +1647,17 @@ export class ArenaEngine {
 
     if (!this.matchRunning && !this.matchEnded) {
       this.countdownSec -= rawDt;
+      this.countdownFlareTimer -= rawDt;
+      if (this.countdownFlareTimer <= 0) {
+        this.countdownFlareTimer = 0.16;
+        for (const f of this.fighters) {
+          const cfg = ELEMENTS[f.element];
+          const ang = this.countdownSec * 4.2 + Math.random() * 0.7;
+          const flarePos = new THREE.Vector3(f.x + Math.cos(ang) * 2.1, f.y + 0.28, f.z + Math.sin(ang) * 2.1);
+          this.spawnBurstParticles(flarePos, cfg.primaryColor, 2, 3.8);
+          this.spawnBurstParticles(flarePos, cfg.secondaryColor, 1, 3.0);
+        }
+      }
       const ceilVal = Math.ceil(this.countdownSec);
       if (ceilVal < this.lastCountdownBeep && ceilVal >= 1 && ceilVal <= 3) {
         this.lastCountdownBeep = ceilVal;
@@ -1566,6 +1668,11 @@ export class ArenaEngine {
         soundEngine.playCountdown(true);
         this.pushCallout('FIGHT!', '#fbbf24', 'OPEN BATTLEFIELD · FLY & BEND');
       }
+    }
+
+    for (const fm of this.floatingMonoliths) {
+      fm.mesh.position.y = fm.baseY + Math.sin(this.matchElapsed * 0.8 + fm.phase) * 0.95;
+      fm.mesh.rotation.y += rawDt * 0.08;
     }
 
     let simDt = rawDt;
@@ -1978,17 +2085,15 @@ export class ArenaEngine {
       f.vy -= 24 * dt;
     }
 
-    // Elemental foot trails during aerial flight / mid-air dashes
-    if ((f.isFlying || (airborne && f.actionPhase === 'dash')) && this.matchRunning) {
+    // Volumetric jet-propulsion elemental stream + trailing smoke during dashes & flight
+    if ((f.isFlying || f.actionPhase === 'dash') && this.matchRunning) {
       f.flyTrailTimer -= dt;
       if (f.flyTrailTimer <= 0) {
-        f.flyTrailTimer = 0.055;
-        this.spawnBurstParticles(
-          new THREE.Vector3(f.x, f.y + 0.12, f.z),
-          cfg.primaryColor,
-          2,
-          2.2,
-        );
+        f.flyTrailTimer = f.actionPhase === 'dash' ? 0.032 : 0.052;
+        const jetPos = new THREE.Vector3(f.x, f.y + (f.actionPhase === 'dash' ? 0.42 : 0.14), f.z);
+        this.spawnBurstParticles(jetPos, cfg.secondaryColor, f.actionPhase === 'dash' ? 3 : 2, 4.2);
+        this.spawnBurstParticles(jetPos, cfg.primaryColor, f.actionPhase === 'dash' ? 3 : 1, 3.4);
+        this.spawnBurstParticles(jetPos, '#3f3f46', f.actionPhase === 'dash' ? 2 : 1, 2.6);
       }
     }
 
@@ -2119,8 +2224,10 @@ export class ArenaEngine {
             f.vy = Math.max(f.vy, 4.2);
           }
         }
-        this.spawnBurstParticles(new THREE.Vector3(f.x, f.y + 1.0, f.z), cfg.primaryColor, 14, 10);
-        this.spawnRing(new THREE.Vector3(f.x, f.y + 0.9, f.z), cfg.secondaryColor, 0.35, 3.0, 0.28);
+        this.spawnBurstParticles(new THREE.Vector3(f.x, f.y + 0.5, f.z), cfg.secondaryColor, 12, 11);
+        this.spawnBurstParticles(new THREE.Vector3(f.x, f.y + 0.6, f.z), cfg.primaryColor, 14, 10);
+        this.spawnBurstParticles(new THREE.Vector3(f.x, f.y + 0.5, f.z), '#3f3f46', 8, 7);
+        this.spawnRing(new THREE.Vector3(f.x, f.y + 0.9, f.z), cfg.secondaryColor, 0.35, 3.2, 0.28);
         this.triggerWindGust(new THREE.Vector3(f.x, f.y, f.z), 1.5);
 
         if (ability.id === 'air_thousand') {
@@ -2136,7 +2243,10 @@ export class ArenaEngine {
       case 'projectile':
       case 'boomerang': {
         this.spawnProjectile(f, spawnPos, dir, ability, ability.tier === 'big' ? 0.95 : 0.48);
-        this.spawnBurstParticles(spawnPos, cfg.secondaryColor, 7, 6);
+        this.spawnBurstParticles(spawnPos, cfg.secondaryColor, 8, 7);
+        if (ability.tier !== 'small' || ability.style === 'boomerang') {
+          this.spawnSpinKickRibbon(f, dir, cfg.primaryColor, cfg.secondaryColor);
+        }
         this.spawnTransientLight(spawnPos, cfg.primaryColor, 2.6, 12, 0.22);
         break;
       }
@@ -2525,11 +2635,10 @@ export class ArenaEngine {
     );
 
     this.spawnRing(origin.clone().setY(f.y + 0.6), cfg.primaryColor, 0.5, radius, isBig ? 0.55 : 0.38);
-    this.spawnBurstParticles(origin, cfg.primaryColor, isBig ? 28 : 16, isBig ? 14 : 10);
-    if (f.element === 'fire') {
-      // Dark smoke + embers for Fire
-      this.spawnBurstParticles(origin, '#27272a', isBig ? 12 : 6, 8);
-    }
+    this.spawnSpinKickRibbon(f, aimDir, cfg.primaryColor, cfg.secondaryColor, isBig ? 1.35 : 1.05);
+    this.spawnBurstParticles(origin, cfg.secondaryColor, isBig ? 14 : 8, isBig ? 14 : 10);
+    this.spawnBurstParticles(origin, cfg.primaryColor, isBig ? 26 : 16, isBig ? 14 : 10);
+    this.spawnBurstParticles(origin, '#3f3f46', isBig ? 14 : 7, 9);
     this.triggerWindGust(origin, isBig ? 2.4 : 1.5);
     this.spawnTransientLight(origin, cfg.primaryColor, isBig ? 5.5 : 3.2, 18, 0.38);
     this.spawnBattleScar(groundImpactPos, f.element, isBig ? 5.6 : 3.8, f.element === 'earth');
@@ -2637,6 +2746,35 @@ export class ArenaEngine {
     }
 
     this.checkMeleeArcHit(f, flatDir, radius, ability.damage, ability.knockback, ability);
+  }
+
+  private spawnSpinKickRibbon(
+    f: FighterActor,
+    dir: THREE.Vector3,
+    primaryHex: string,
+    secondaryHex: string,
+    scaleMult = 1.0,
+  ) {
+    const ribbonGroup = new THREE.Group();
+    ribbonGroup.position.set(f.x, f.y + 1.15, f.z);
+    ribbonGroup.lookAt(f.x + dir.x, f.y + 1.15 + dir.y, f.z + dir.z);
+
+    const outer = new THREE.Mesh(
+      new THREE.TorusGeometry(2.3 * scaleMult, 0.16 * scaleMult, 7, 26, Math.PI * 1.25),
+      new THREE.MeshBasicMaterial({ color: primaryHex, transparent: true, opacity: 0.88 }),
+    );
+    outer.rotation.set(Math.PI * 0.42, 0.25, -Math.PI * 0.55);
+    ribbonGroup.add(outer);
+
+    const core = new THREE.Mesh(
+      new THREE.TorusGeometry(2.22 * scaleMult, 0.08 * scaleMult, 6, 24, Math.PI * 1.1),
+      new THREE.MeshBasicMaterial({ color: secondaryHex, transparent: true, opacity: 0.95 }),
+    );
+    core.rotation.copy(outer.rotation);
+    ribbonGroup.add(core);
+
+    this.scene.add(ribbonGroup);
+    this.beams.push({ mesh: ribbonGroup, age: 0, maxAge: 0.34 });
   }
 
   private fireSolarBeam(f: FighterActor, origin: THREE.Vector3, dir: THREE.Vector3, ability: AbilityDef) {
@@ -3517,21 +3655,30 @@ export class ArenaEngine {
 
     if (!local) return;
 
-    // Wide Free Fire / PUBG-style third-person camera: further back so full ninja & open battlefield are crystal clear
-    const camDist = local.isFlying ? 12.8 : 11.6;
-    const camHeight = (local.isFlying ? 3.4 : 2.95) + Math.sin(this.camPitch) * 4.6;
-    const horizDist = camDist * Math.cos(this.camPitch * 0.55);
+    // Full 360-degree + Up/Down Free Fire / PUBG over-the-shoulder spherical camera
+    const cosP = Math.cos(this.camPitch);
+    const sinP = Math.sin(this.camPitch);
+    const baseDist = local.actionPhase === 'dash' ? 11.4 : local.isFlying ? 11.2 : 10.2;
 
-    const desiredX = local.x + Math.sin(this.camYaw) * horizDist + Math.cos(this.camYaw) * 0.85;
-    const desiredZ = local.z + Math.cos(this.camYaw) * horizDist - Math.sin(this.camYaw) * 0.85;
-    const minGround = groundHeightAt(desiredX, desiredZ) + 1.3;
-    const desiredY = Math.max(minGround, local.y + camHeight);
+    // Pull camera smoothly closer when looking steeply up so it never snags on the ground
+    const groundPull = this.camPitch < -0.25 ? Math.max(0.45, 1 + (this.camPitch + 0.25) * 0.48) : 1;
+    const camDist = baseDist * groundPull;
 
-    this.camCurrentPos.x = THREE.MathUtils.damp(this.camCurrentPos.x, desiredX, 13, dt);
-    this.camCurrentPos.y = THREE.MathUtils.damp(this.camCurrentPos.y, desiredY, 13, dt);
-    this.camCurrentPos.z = THREE.MathUtils.damp(this.camCurrentPos.z, desiredZ, 13, dt);
+    const shoulderOffset = 0.72;
+    const rightX = Math.cos(this.camYaw) * shoulderOffset;
+    const rightZ = -Math.sin(this.camYaw) * shoulderOffset;
 
-    const targetFov = local.actionPhase === 'dash' || local.isFlying ? 76 : 68;
+    const pivotY = local.y + 1.65;
+    const desiredX = local.x + Math.sin(this.camYaw) * cosP * camDist + rightX;
+    const desiredZ = local.z + Math.cos(this.camYaw) * cosP * camDist + rightZ;
+    const minGround = groundHeightAt(desiredX, desiredZ) + 0.65;
+    const desiredY = Math.max(minGround, pivotY + sinP * camDist);
+
+    this.camCurrentPos.x = THREE.MathUtils.damp(this.camCurrentPos.x, desiredX, 16, dt);
+    this.camCurrentPos.y = THREE.MathUtils.damp(this.camCurrentPos.y, desiredY, 16, dt);
+    this.camCurrentPos.z = THREE.MathUtils.damp(this.camCurrentPos.z, desiredZ, 16, dt);
+
+    const targetFov = local.actionPhase === 'dash' || local.isFlying ? 75 : 68;
     if (Math.abs(this.camera.fov - targetFov) > 0.1) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 10, dt);
       this.camera.updateProjectionMatrix();
@@ -3547,13 +3694,14 @@ export class ArenaEngine {
       this.camCurrentPos.z + this.cameraShakeVec.z,
     );
 
-    const lookAheadX = local.x - Math.sin(this.camYaw) * 8;
-    const lookAheadZ = local.z - Math.cos(this.camYaw) * 8;
-    const lookAheadY = local.y + 1.85 - Math.sin(this.camPitch) * 3.2;
+    const aimDist = 18;
+    const lookAheadX = local.x - Math.sin(this.camYaw) * cosP * aimDist + rightX * 0.5;
+    const lookAheadZ = local.z - Math.cos(this.camYaw) * cosP * aimDist + rightZ * 0.5;
+    const lookAheadY = pivotY - sinP * aimDist;
 
-    this.camLookTarget.x = THREE.MathUtils.damp(this.camLookTarget.x, lookAheadX, 18, dt);
-    this.camLookTarget.y = THREE.MathUtils.damp(this.camLookTarget.y, lookAheadY, 18, dt);
-    this.camLookTarget.z = THREE.MathUtils.damp(this.camLookTarget.z, lookAheadZ, 18, dt);
+    this.camLookTarget.x = THREE.MathUtils.damp(this.camLookTarget.x, lookAheadX, 20, dt);
+    this.camLookTarget.y = THREE.MathUtils.damp(this.camLookTarget.y, lookAheadY, 20, dt);
+    this.camLookTarget.z = THREE.MathUtils.damp(this.camLookTarget.z, lookAheadZ, 20, dt);
     this.camera.lookAt(this.camLookTarget);
   }
 
