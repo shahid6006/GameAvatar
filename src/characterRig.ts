@@ -810,12 +810,14 @@ export function buildMartialRig(
 export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
   const { dt, elapsed } = s;
 
-  // Hit-flash & Blood meter-gated glow
+  // Hit-flash & Blood meter-gated glow + heightened elemental aura during windup/release
   const isBlood = s.element === 'blood';
   const bloodActive = isBlood && s.specialMeter >= 80;
+  const castingBoost = s.actionPhase === 'windup' ? 0.95 : s.actionPhase === 'release' ? 1.45 : s.actionPhase === 'dash' ? 0.7 : 0;
   for (const mat of rig.emissiveMats) {
     const baseEmissive = isBlood ? (bloodActive ? 1.55 + Math.sin(elapsed * 8) * 0.45 : 0.3) : 1.0;
-    mat.emissiveIntensity = s.hitFlashTimer > 0 ? 3.2 : s.specialMeter >= 100 ? 1.8 : baseEmissive;
+    mat.emissiveIntensity =
+      s.hitFlashTimer > 0 ? 3.2 : (s.specialMeter >= 100 ? 1.8 : baseEmissive) + castingBoost;
   }
   for (const mat of rig.armorMats) {
     if (s.hitFlashTimer > 0) {
@@ -839,11 +841,11 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
   if (isBlood) {
     auraMat.opacity = s.specialMeter >= 100 ? 0.52 + Math.sin(elapsed * 7) * 0.14 : s.specialMeter >= 80 ? 0.26 : 0.08;
   } else {
-    auraMat.opacity = s.actionPhase === 'windup' || s.isFlying ? 0.62 : 0.34;
+    auraMat.opacity = s.actionPhase === 'windup' || s.actionPhase === 'release' || s.isFlying ? 0.66 : 0.34;
   }
-  rig.auraRing.rotation.z += dt * (s.actionPhase === 'windup' || s.isFlying ? 4.2 : 1.2);
-  const auraScale = s.actionPhase === 'windup' ? 1.32 : s.isFlying ? 1.22 : 1.0;
-  rig.auraRing.scale.setScalar(THREE.MathUtils.damp(rig.auraRing.scale.x, auraScale, 12, dt));
+  rig.auraRing.rotation.z += dt * (s.actionPhase === 'windup' || s.actionPhase === 'release' || s.isFlying ? 5.2 : 1.2);
+  const auraScale = s.actionPhase === 'windup' ? 1.38 : s.actionPhase === 'release' ? 1.48 : s.isFlying ? 1.24 : 1.0;
+  rig.auraRing.scale.setScalar(THREE.MathUtils.damp(rig.auraRing.scale.x, auraScale, 14, dt));
 
   const cosY = Math.cos(s.yaw);
   const sinY = Math.sin(s.yaw);
@@ -855,7 +857,8 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
 
   let bodyY = 0;
   let bodyPitchX = 0;
-  let bodyBankZ = THREE.MathUtils.clamp(-localRightSpeed * 0.028 - s.yawRate * 0.045, -0.32, 0.32);
+  let bodyYawSpin = 0;
+  let bodyBankZ = THREE.MathUtils.clamp(-localRightSpeed * 0.028 - s.yawRate * 0.045, -0.35, 0.35);
   let hipYaw = 0;
   let torsoLeanX = 0;
   let torsoYaw = 0;
@@ -883,157 +886,193 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
     switch (s.activeStance) {
       case 'earth_brace':
       case 'earth_slam': {
-        bodyY = isWindup ? -0.24 : isRelease ? -0.16 : -0.06;
-        lHipX = -0.5 * ease;
-        rHipX = -0.5 * ease;
-        lKneeX = 0.85 * ease;
-        rKneeX = 0.85 * ease;
-        torsoLeanX = isWindup ? -0.18 : 0.42 * ease;
-        lShX = isWindup ? -2.25 : -0.38 * ease;
-        rShX = isWindup ? -2.25 : -0.38 * ease;
-        lShZ = isWindup ? 0.38 : 0.24;
-        rShZ = isWindup ? -0.38 : -0.24;
-        lElX = -0.55;
-        rElX = -0.55;
+        // Low horse-stance gather -> explosive seismic ground smash
+        bodyY = isWindup ? -0.26 : isRelease ? -0.28 : -0.08;
+        lHipX = -0.58 * ease;
+        rHipX = -0.58 * ease;
+        lKneeX = 0.98 * ease;
+        rKneeX = 0.98 * ease;
+        hipYaw = isWindup ? 0.32 : -0.24 * ease;
+        torsoLeanX = isWindup ? -0.22 : 0.62 * ease;
+        torsoYaw = isWindup ? 0.25 : -0.32 * ease;
+        headPitch = isWindup ? 0.1 : -0.35 * ease;
+        lShX = isWindup ? -2.45 * p : -0.45 * ease;
+        rShX = isWindup ? -2.45 * p : -0.45 * ease;
+        lShZ = isWindup ? 0.45 : 0.26;
+        rShZ = isWindup ? -0.45 : -0.26;
+        lElX = isWindup ? -0.65 : -0.15;
+        rElX = isWindup ? -0.65 : -0.15;
         break;
       }
 
       case 'earth_flick':
       case 'fire_jab':
       case 'air_jab': {
-        bodyY = -0.08 * ease;
-        lHipX = -0.34 * ease;
-        rHipX = 0.28 * ease;
-        lKneeX = 0.52 * ease;
+        // Snappy martial arts coiled backfist -> lightning straight lunge punch
+        bodyY = -0.11 * ease;
+        hipYaw = isWindup ? -0.38 : 0.44 * ease;
+        lHipX = isWindup ? -0.15 : -0.48 * ease;
+        rHipX = isWindup ? 0.22 : 0.42 * ease;
+        lKneeX = isWindup ? 0.35 : 0.68 * ease;
+        rKneeX = isWindup ? 0.42 : 0.18;
         if (isWindup) {
-          torsoYaw = 0.68;
-          torsoLeanX = -0.06;
-          rShX = 0.52;
-          rElX = -1.78;
-          lShX = -0.88;
-          lElX = -1.15;
+          torsoYaw = 0.85 * p;
+          torsoLeanX = -0.12;
+          rShX = 0.65;
+          rElX = -1.92;
+          lShX = -0.95;
+          lElX = -1.25;
         } else {
-          torsoYaw = -0.64 * ease;
-          torsoLeanX = 0.34 * ease;
-          rShX = -1.68 * ease;
-          rElX = -0.08;
-          lShX = 0.38 * ease;
-          lElX = -1.2;
+          torsoYaw = -0.82 * ease;
+          torsoLeanX = 0.42 * ease;
+          headPitch = -0.24 * ease;
+          rShX = -1.72 * ease;
+          rElX = -0.04;
+          lShX = 0.55 * ease;
+          lElX = -1.25;
         }
         break;
       }
 
       case 'air_palm':
       case 'water_tidal': {
-        bodyY = -0.12 * ease;
-        lHipX = -0.28 * ease;
-        rHipX = 0.25 * ease;
-        lKneeX = 0.44 * ease;
+        // Coiled twin-palm gather at waist -> explosive full-body Bending Wave thrust
+        bodyY = isWindup ? -0.18 : -0.14 * ease;
+        hipYaw = isWindup ? 0.45 : -0.35 * ease;
+        lHipX = -0.44 * ease;
+        rHipX = 0.36 * ease;
+        lKneeX = 0.66 * ease;
         if (isWindup) {
-          torsoYaw = -0.68;
-          torsoLeanX = -0.1;
-          lShX = -0.62;
-          rShX = 0.42;
-          lElX = -1.35;
-          rElX = -1.45;
+          torsoYaw = -0.85 * p;
+          torsoLeanX = -0.16;
+          lShX = 0.45;
+          rShX = 0.52;
+          lElX = -1.65;
+          rElX = -1.65;
         } else {
-          torsoYaw = 0.52 * ease;
-          torsoLeanX = 0.34 * ease;
-          lShX = -1.55 * ease;
-          rShX = -1.58 * ease;
-          lShZ = 0.14;
-          rShZ = -0.14;
-          lElX = -0.08;
-          rElX = -0.08;
+          bodyYawSpin = isRelease ? 0.25 * (1 - p) : 0;
+          torsoYaw = 0.62 * ease;
+          torsoLeanX = 0.46 * ease;
+          headPitch = -0.28 * ease;
+          lShX = -1.62 * ease;
+          rShX = -1.64 * ease;
+          lShZ = 0.16;
+          rShZ = -0.16;
+          lElX = -0.05;
+          rElX = -0.05;
         }
         break;
       }
 
       case 'air_sling':
       case 'mirror_shard': {
-        torsoYaw = isWindup ? 0.78 : -0.84 * ease;
-        torsoLeanX = 0.22 * ease;
-        rShZ = isWindup ? -1.35 : -0.45;
-        rShX = isWindup ? 0.35 : -1.52 * ease;
-        rElX = isWindup ? -0.9 : -0.08;
+        // Wide sweeping spinning crescent-slash
+        bodyYawSpin = isWindup ? -0.55 * p : isRelease ? Math.PI * 1.45 * p : 0;
+        torsoYaw = isWindup ? 0.92 : -0.96 * ease;
+        torsoLeanX = 0.28 * ease;
+        rShZ = isWindup ? -1.45 : -0.85 * ease;
+        rShX = isWindup ? 0.42 : -1.58 * ease;
+        rElX = isWindup ? -0.95 : -0.06;
+        lShZ = 0.55 * ease;
         break;
       }
 
       case 'air_flurry':
       case 'fire_phoenix': {
-        torsoLeanX = 0.55 * ease;
-        torsoYaw = Math.sin(elapsed * 22) * 0.52;
-        lShZ = 1.25 * ease;
-        rShZ = -1.25 * ease;
-        lShX = -1.05 + Math.sin(elapsed * 26) * 0.72;
-        rShX = -1.05 - Math.sin(elapsed * 26) * 0.72;
-        lHipX = -0.32;
-        rHipX = 0.32;
+        // Spinning aerial hurricane kick & soaring phoenix dive!
+        bodyYawSpin = (isRelease || s.actionPhase === 'recovery') ? elapsed * 14 : -0.6 * p;
+        torsoLeanX = 0.64 * ease;
+        headPitch = -0.36 * ease;
+        lShZ = 1.45 * ease;
+        rShZ = -1.45 * ease;
+        lShX = -1.15 + Math.sin(elapsed * 28) * 0.75;
+        rShX = -1.15 - Math.sin(elapsed * 28) * 0.75;
+        lHipX = -0.78 * ease; // Extended roundhouse / hurricane kick leg!
+        lKneeX = 0.14;
+        rHipX = 0.38 * ease;
+        rKneeX = 0.65 * ease;
         break;
       }
 
       case 'water_whip':
       case 'water_frost': {
-        bodyY = isWindup ? 0.04 : -0.16 * ease;
-        lShX = isWindup ? -1.75 : -0.88 * ease;
-        rShX = isWindup ? -1.55 : -0.95 * ease;
-        lShZ = isWindup ? 0.52 : -0.18;
-        rShZ = isWindup ? -0.52 : 0.18;
-        lElX = -0.95;
-        rElX = -0.95;
-        lKneeX = isWindup ? 0.18 : 0.54 * ease;
-        rKneeX = isWindup ? 0.18 : 0.54 * ease;
+        // Flowing Tai-Chi spiral arc -> crisp upward / downward wave whip
+        bodyY = isWindup ? 0.08 : -0.2 * ease;
+        bodyYawSpin = isWindup ? 0.4 * p : -0.45 * ease;
+        torsoYaw = isWindup ? 0.55 : -0.62 * ease;
+        lShX = isWindup ? -1.95 : -0.82 * ease;
+        rShX = isWindup ? -1.65 : -1.05 * ease;
+        lShZ = isWindup ? 0.62 : -0.24;
+        rShZ = isWindup ? -0.62 : 0.24;
+        lElX = isWindup ? -0.7 : -0.18;
+        rElX = isWindup ? -0.7 : -0.18;
+        lKneeX = isWindup ? 0.22 : 0.62 * ease;
+        rKneeX = isWindup ? 0.22 : 0.62 * ease;
         break;
       }
 
       case 'light_pulse':
       case 'light_lance':
       case 'blood_tether': {
-        torsoLeanX = 0.18 * ease;
-        lShX = (isWindup ? -0.9 : -1.55) * ease;
-        rShX = (isWindup ? -0.9 : -1.55) * ease;
-        lShZ = isWindup ? -0.28 : -0.1;
-        rShZ = isWindup ? 0.28 : 0.1;
-        lElX = isWindup ? -1.4 : -0.06;
-        rElX = isWindup ? -1.4 : -0.06;
+        // Focused shinobi dual-seal aim -> piercing beam / tether projection
+        torsoLeanX = 0.24 * ease;
+        torsoYaw = isWindup ? -0.35 * p : 0.12 * ease;
+        lShX = (isWindup ? -1.05 : -1.62) * ease;
+        rShX = (isWindup ? -1.05 : -1.62) * ease;
+        lShZ = isWindup ? -0.34 : -0.08;
+        rShZ = isWindup ? 0.34 : 0.08;
+        lElX = isWindup ? -1.45 : -0.05;
+        rElX = isWindup ? -1.45 : -0.05;
+        lHipX = -0.28 * ease;
+        rHipX = 0.24 * ease;
+        lKneeX = 0.42 * ease;
         break;
       }
 
       case 'mirror_guard': {
-        lShX = -1.35 * ease;
-        rShX = -1.35 * ease;
-        lShZ = -0.45;
-        rShZ = 0.45;
-        lElX = -1.25;
-        rElX = -1.25;
+        // Crossed shinobi parry guard -> parting prism sweep
+        bodyY = -0.1 * ease;
+        lShX = -1.45 * ease;
+        rShX = -1.45 * ease;
+        lShZ = isWindup ? -0.55 : 0.85 * ease;
+        rShZ = isWindup ? 0.55 : -0.85 * ease;
+        lElX = isWindup ? -1.35 : -0.25;
+        rElX = isWindup ? -1.35 : -0.25;
         break;
       }
 
       case 'mirror_shatter':
       case 'light_flash':
       case 'blood_rupture': {
-        bodyY = isWindup ? -0.2 : 0.12 * ease;
-        torsoLeanX = isWindup ? 0.4 : -0.26 * ease;
-        lShZ = isWindup ? -0.25 : 1.55 * ease;
-        rShZ = isWindup ? 0.25 : -1.55 * ease;
-        lShX = isWindup ? -1.0 : -0.35;
-        rShX = isWindup ? -1.0 : -0.35;
+        // Coiled inward crouch -> explosive 360-degree radial chakra burst!
+        bodyY = isWindup ? -0.28 : 0.24 * ease;
+        bodyYawSpin = isRelease ? Math.PI * 2 * p : 0;
+        torsoLeanX = isWindup ? 0.52 : -0.34 * ease;
+        lShZ = isWindup ? -0.28 : 1.72 * ease;
+        rShZ = isWindup ? 0.28 : -1.72 * ease;
+        lShX = isWindup ? -1.1 : -0.38;
+        rShX = isWindup ? -1.1 : -0.38;
+        lHipX = isWindup ? -0.4 : 0.18;
+        rHipX = isWindup ? -0.4 : 0.18;
         break;
       }
 
       case 'wall_launch': {
+        // Deep front kick / heavy double-palm launch strike!
         bodyY = -0.14 * ease;
-        torsoLeanX = 0.36 * ease;
-        lShX = -1.55 * ease;
-        rShX = -1.55 * ease;
-        lElX = -0.12;
-        rElX = -0.12;
+        torsoLeanX = isWindup ? -0.18 : 0.42 * ease;
+        rHipX = isWindup ? 0.35 : -1.18 * ease;
+        rKneeX = isWindup ? 0.95 : 0.12;
+        lShX = -1.62 * ease;
+        rShX = -1.62 * ease;
+        lElX = -0.1;
+        rElX = -0.1;
         break;
       }
 
       default: {
-        torsoLeanX = 0.34 * ease;
-        rShX = -1.45 * ease;
+        torsoLeanX = 0.38 * ease;
+        rShX = -1.52 * ease;
         break;
       }
     }
@@ -1146,6 +1185,8 @@ export function updateMartialRigAnimation(rig: MartialRig, s: RigAnimInput) {
   const dampK = 19;
   rig.bodyPivot.position.y = THREE.MathUtils.damp(rig.bodyPivot.position.y, bodyY, dampK, dt);
   rig.bodyPivot.rotation.x = s.airFlipTimer > 0 ? bodyPitchX : THREE.MathUtils.damp(rig.bodyPivot.rotation.x, 0, dampK, dt);
+  rig.bodyPivot.rotation.y =
+    bodyYawSpin !== 0 ? bodyYawSpin : THREE.MathUtils.damp(rig.bodyPivot.rotation.y, 0, 14, dt);
   rig.bodyPivot.rotation.z = THREE.MathUtils.damp(rig.bodyPivot.rotation.z, bodyBankZ, 12, dt);
 
   rig.hipGroup.rotation.y = THREE.MathUtils.damp(rig.hipGroup.rotation.y, hipYaw, dampK, dt);

@@ -237,9 +237,9 @@ export default function App() {
 
   if (phase === 'fighting') {
     return (
-      <div className="fixed inset-0 bg-[#0b0f17] overflow-hidden">
+      <div className="fixed inset-0 bg-[#0b0f17] overflow-hidden touch-none select-none">
         {/* Isolated empty mount container for WebGLRenderer */}
-        <div ref={canvasMountRef} className="w-full h-full" />
+        <div ref={canvasMountRef} className="w-full h-full touch-none" />
         <ArenaHUD
           hud={hud}
           quality={quality}
@@ -260,7 +260,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-[#0b0f17] text-slate-100">
+    <div className="h-full w-full overflow-y-auto touch-pan-y bg-[#0b0f17] text-slate-100">
       {/* Top Bar */}
       <header className="mx-auto flex max-w-7xl items-center justify-between gap-4 border-b border-slate-800/80 px-5 py-4">
         <div className="flex items-center gap-3">
@@ -676,13 +676,13 @@ export default function App() {
             </button>
 
             <div className="rounded-xl border border-slate-800/80 bg-slate-900/60 px-4 py-3 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
-              <span>Move: WASD</span>
+              <span>Move: WASD / Stick</span>
               <span>·</span>
-              <span>Aim: Mouse</span>
+              <span>Aim: Mouse / Swipe Screen</span>
               <span>·</span>
               <span>Jump / Fly: Space (Hold)</span>
               <span>·</span>
-              <span>Attacks: LMB / SHIFT / E / Q / R / TAB</span>
+              <span>Custom HUD: Top-Right HUD Button</span>
             </div>
           </div>
         </section>

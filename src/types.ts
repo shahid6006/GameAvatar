@@ -200,3 +200,21 @@ export type NetPacket =
       eventName: 'callout' | 'damage' | 'clash' | 'ko' | 'rematch' | 'cast' | 'match_end';
       payload: Record<string, unknown>;
     };
+
+export type HUDWidgetId = 'joystick' | 'attacks' | 'jumpFly' | 'vitals' | 'topBar';
+
+export interface HUDWidgetConfig {
+  xPct: number;
+  yPct: number;
+  scale: number;
+  opacity: number;
+  visible: boolean;
+}
+
+export interface CustomHUDLayout {
+  widgets: Record<HUDWidgetId, HUDWidgetConfig>;
+  nameplateScale: number;
+  showSelfNameplate: boolean;
+  attackArcLayout: 'arc' | 'grid';
+}
+

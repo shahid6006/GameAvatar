@@ -571,6 +571,8 @@ export class ArenaEngine {
   private sharedScarGeo = new THREE.PlaneGeometry(1, 1);
 
   private quality: QualitySetting;
+  private lastTouchTime = 0;
+  private onTouchStartWindowBound: () => void;
   private onContextLostBound: (e: Event) => void;
   private onResizeBound: () => void;
   private onKeyDownBound: (e: KeyboardEvent) => void;
@@ -643,6 +645,9 @@ export class ArenaEngine {
       this.renderer.compile(this.scene, this.camera);
     }
 
+    this.onTouchStartWindowBound = () => {
+      this.lastTouchTime = performance.now();
+    };
     this.onContextLostBound = (e: Event) => e.preventDefault();
     this.onResizeBound = () => this.handleResize();
     this.onKeyDownBound = (e) => this.handleKeyDown(e);
@@ -653,6 +658,7 @@ export class ArenaEngine {
       this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
     };
 
+    window.addEventListener('touchstart', this.onTouchStartWindowBound, { passive: true });
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLostBound);
     window.addEventListener('resize', this.onResizeBound);
     window.addEventListener('keydown', this.onKeyDownBound);
@@ -1365,6 +1371,10 @@ export class ArenaEngine {
   private handleMouseDown(e: MouseEvent) {
     soundEngine.unlock();
     if (e.button !== 0) return;
+    // Ignore synthetic mousedown events generated after mobile touch taps
+    if (this.lastTouchTime > 0 && performance.now() - this.lastTouchTime < 750) {
+      return;
+    }
     const isTouch = 'ontouchstart' in window && navigator.maxTouchPoints > 0;
     if (!isTouch && !this.pointerLocked && this.renderer.domElement.requestPointerLock) {
       try {
@@ -1828,50 +1838,75 @@ export class ArenaEngine {
     }
 
     if (this.matchRunning && !this.matchEnded && input.castQueue.length > 0) {
-      const slot = input.castQueue[0];
-
-      if (f.tetheredBy && (slot === 'SHIFT' || slot === 'TAB') && f.stamina >= 12) {
-        f.stamina -= 12;
-        f.tetheredBy = null;
-        f.tetherTimer = 0;
-        for (let ti = this.tethers.length - 1; ti >= 0; ti--) {
-          if (this.tethers[ti].targetId === f.id) {
-            this.scene.remove(this.tethers[ti].mesh);
-            this.tethers[ti].mesh.geometry.dispose();
-            (this.tethers[ti].mesh.material as THREE.Material).dispose();
-            this.tethers.splice(ti, 1);
+      for (const slot of input.castQueue) {
+        if (f.tetheredBy && (slot === 'SHIFT' || slot === 'TAB') && f.stamina >= 12) {
+          f.stamina -= 12;
+          f.tetheredBy = null;
+          f.tetherTimer = 0;
+          for (let ti = this.tethers.length - 1; ti >= 0; ti--) {
+            if (this.tethers[ti].targetId === f.id) {
+              this.scene.remove(this.tethers[ti].mesh);
+              this.tethers[ti].mesh.geometry.dispose();
+              (this.tethers[ti].mesh.material as THREE.Material).dispose();
+              this.tethers.splice(ti, 1);
+            }
           }
+          soundEngine.playBrokeFree();
+          this.pushCallout('BROKE FREE', '#38bdf8', `${f.name} SNAPPED THE TETHER`);
+          this.spawnRing(new THREE.Vector3(f.x, f.y + 1.0, f.z), '#bae6fd', 0.4, 3.6, 0.35);
+          this.spawnBurstParticles(new THREE.Vector3(f.x, f.y + 1.1, f.z), '#e0f2fe', 16, 11);
         }
-        soundEngine.playBrokeFree();
-        this.pushCallout('BROKE FREE', '#38bdf8', `${f.name} SNAPPED THE TETHER`);
-        this.spawnRing(new THREE.Vector3(f.x, f.y + 1.0, f.z), '#bae6fd', 0.4, 3.6, 0.35);
-        this.spawnBurstParticles(new THREE.Vector3(f.x, f.y + 1.1, f.z), '#e0f2fe', 16, 11);
-      } else if (f.actionPhase === 'idle' || f.actionPhase === 'move') {
-        const ability = this.resolveSlotAbility(f, slot);
-        if (
-          ability &&
-          f.cooldowns[slot] <= 0 &&
-          f.stamina >= ability.staminaCost &&
-          f.specialMeter >= ability.meterCost
-        ) {
-          f.stamina -= ability.staminaCost;
-          if (ability.meterCost > 0) f.specialMeter = Math.max(0, f.specialMeter - ability.meterCost);
-          f.cooldowns[slot] = ability.cooldown;
-          f.yaw = input.yaw;
-          const cosP = Math.cos(input.pitch);
-          f.pendingAimDir
-            .set(
-              -Math.sin(input.yaw) * cosP,
-              -Math.sin(input.pitch) * 0.92,
-              -Math.cos(input.yaw) * cosP,
-            )
-            .normalize();
-          f.pendingAbility = ability;
-          f.activeStance = ability.stance;
-          f.actionPhase = 'windup';
-          f.actionDuration = Math.max(0.04, ability.windupSec);
-          f.actionTimer = f.actionDuration;
-          soundEngine.playCast(f.element, ability.stance, ability.tier === 'big');
+
+        // Allow SHIFT dash/escape to cancel windup/release/recovery anytime, and attacks to chain out of recovery/dash/late-release
+        const canDashCancel =
+          slot === 'SHIFT' &&
+          f.actionPhase !== 'dash' &&
+          f.actionPhase !== 'hit' &&
+          f.actionPhase !== 'ko';
+        const canComboChain =
+          f.actionPhase === 'idle' ||
+          f.actionPhase === 'move' ||
+          f.actionPhase === 'recovery' ||
+          f.actionPhase === 'dash' ||
+          (f.actionPhase === 'release' && f.actionTimer <= 0.09);
+
+        if (canDashCancel || canComboChain) {
+          const ability = this.resolveSlotAbility(f, slot);
+          if (
+            ability &&
+            f.cooldowns[slot] <= 0 &&
+            f.stamina >= ability.staminaCost &&
+            f.specialMeter >= ability.meterCost
+          ) {
+            f.stamina -= ability.staminaCost;
+            if (ability.meterCost > 0) f.specialMeter = Math.max(0, f.specialMeter - ability.meterCost);
+            f.cooldowns[slot] = ability.cooldown;
+            f.yaw = input.yaw;
+            const cosP = Math.cos(input.pitch);
+            f.pendingAimDir
+              .set(
+                -Math.sin(input.yaw) * cosP,
+                -Math.sin(input.pitch) * 0.92,
+                -Math.cos(input.yaw) * cosP,
+              )
+              .normalize();
+            f.pendingAbility = ability;
+            f.activeStance = ability.stance;
+            f.actionPhase = 'windup';
+            f.actionDuration = Math.max(0.035, ability.windupSec);
+            f.actionTimer = f.actionDuration;
+            soundEngine.playCast(f.element, ability.stance, ability.tier === 'big');
+
+            // Windup elemental chakra gather ring & hand sparks
+            const chargePos = new THREE.Vector3(
+              f.x + f.pendingAimDir.x * 0.65,
+              f.y + 1.28,
+              f.z + f.pendingAimDir.z * 0.65,
+            );
+            this.spawnRing(new THREE.Vector3(f.x, f.y + 0.16, f.z), cfg.primaryColor, 0.28, 2.2, 0.22);
+            this.spawnBurstParticles(chargePos, cfg.secondaryColor, ability.tier === 'big' ? 10 : 5, 4.5);
+            if (slot === 'SHIFT') break;
+          }
         }
       }
     }
@@ -1879,10 +1914,11 @@ export class ArenaEngine {
     const gY = groundHeightAt(f.x, f.z);
     const airborne = f.y > gY + 0.16;
 
-    const canSteer = f.actionPhase === 'idle' || f.actionPhase === 'move' || f.actionPhase === 'recovery';
+    // Allow full movement steering & jumping simultaneously while casting/recovering so mobile multi-touch never locks movement!
+    const canSteer = f.actionPhase !== 'dash' && f.actionPhase !== 'hit' && f.actionPhase !== 'ko';
     if (canSteer && this.matchRunning) {
-      const slowMult = f.tetheredBy ? 0.62 : 1;
-      const airBoost = f.isFlying ? 1.2 : 1.0;
+      const slowMult = (f.tetheredBy ? 0.62 : 1) * (f.actionPhase === 'windup' ? 0.85 : 1);
+      const airBoost = f.isFlying ? 1.22 : 1.0;
       const moveSpeed = cfg.moveSpeed * slowMult * airBoost;
       const forwardX = -Math.sin(input.yaw);
       const forwardZ = -Math.cos(input.yaw);
@@ -2502,60 +2538,98 @@ export class ArenaEngine {
       const wingMat = new THREE.MeshStandardMaterial({
         color: 0xf97316,
         emissive: 0xfef08a,
-        emissiveIntensity: 2.0,
+        emissiveIntensity: 2.2,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
       });
       const phoenix = new THREE.Group();
       phoenix.position.set(f.x, f.y + 1.4, f.z);
       phoenix.lookAt(f.x + aimDir.x, f.y + 1.4 + aimDir.y, f.z + aimDir.z);
       for (const s of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.16, 1.4), wingMat);
-        wing.position.set(s * 1.6, 0.35, -0.25);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 1.5), wingMat);
+        wing.position.set(s * 1.75, 0.35, -0.25);
         wing.rotation.z = s * 0.28;
         wing.rotation.y = s * -0.35;
         phoenix.add(wing);
+        const featherTip = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.2, 5), wingMat);
+        featherTip.rotation.z = s * -1.1;
+        featherTip.position.set(s * 3.1, 0.65, -0.5);
+        phoenix.add(featherTip);
       }
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.4, 8), wingMat);
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, 0.1, 1.3);
+      phoenix.add(beak);
       this.scene.add(phoenix);
-      this.beams.push({ mesh: phoenix, age: 0, maxAge: 0.52 });
-    } else if (ability.id === 'water_tidal') {
+      this.beams.push({ mesh: phoenix, age: 0, maxAge: 0.56 });
+    } else if (ability.id === 'water_tidal' || ability.id === 'water_whip') {
       const waveGroup = new THREE.Group();
-      waveGroup.position.copy(origin).setY(f.y + 0.95);
-      waveGroup.lookAt(origin.x + flatDir.x, f.y + 0.95, origin.z + flatDir.z);
+      waveGroup.position.copy(origin).setY(f.y + 1.05);
+      waveGroup.lookAt(origin.x + flatDir.x, f.y + 1.05, origin.z + flatDir.z);
       const crest = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.2, 3.8, 2.5, 20, 1, true, -Math.PI * 0.35, Math.PI * 0.7),
+        new THREE.CylinderGeometry(3.2, 3.8, 2.5, 20, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
         new THREE.MeshPhysicalMaterial({
           color: 0x0ea5e9,
           emissive: 0x0284c7,
-          emissiveIntensity: 0.55,
+          emissiveIntensity: 0.65,
           roughness: 0.08,
           clearcoat: 1.0,
           transparent: true,
-          opacity: 0.76,
+          opacity: 0.78,
           side: THREE.DoubleSide,
         }),
       );
       waveGroup.add(crest);
+      const foamArc = new THREE.Mesh(
+        new THREE.TorusGeometry(3.35, 0.16, 6, 20, Math.PI * 0.8),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 }),
+      );
+      foamArc.rotation.x = Math.PI / 2;
+      foamArc.rotation.z = -Math.PI * 0.4;
+      foamArc.position.y = 1.15;
+      waveGroup.add(foamArc);
       this.scene.add(waveGroup);
-      this.beams.push({ mesh: waveGroup, age: 0, maxAge: 0.5 });
-    } else if (ability.id === 'air_palm_gale' || ability.id === 'air_updraft') {
+      this.beams.push({ mesh: waveGroup, age: 0, maxAge: 0.52 });
+    } else if (ability.id === 'air_palm_gale' || ability.id === 'air_updraft' || ability.id === 'air_thousand') {
       const windGroup = new THREE.Group();
       windGroup.position.copy(origin);
       windGroup.lookAt(origin.clone().add(aimDir));
       const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(2.4, 4.8, 16, 1, true),
+        new THREE.ConeGeometry(2.6, 5.2, 16, 1, true),
         new THREE.MeshBasicMaterial({
           color: 0xe0f2fe,
           transparent: true,
-          opacity: 0.42,
+          opacity: 0.45,
           side: THREE.DoubleSide,
         }),
       );
       cone.rotation.x = -Math.PI / 2;
       windGroup.add(cone);
+      for (let r = 0; r < 2; r++) {
+        const vortex = new THREE.Mesh(
+          new THREE.TorusGeometry(1.15 + r * 0.75, 0.08, 6, 20),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 }),
+        );
+        vortex.position.z = 1.0 + r * 1.4;
+        windGroup.add(vortex);
+      }
       this.scene.add(windGroup);
-      this.beams.push({ mesh: windGroup, age: 0, maxAge: 0.38 });
+      this.beams.push({ mesh: windGroup, age: 0, maxAge: 0.44 });
+    } else if (ability.id === 'mirror_shatter' || ability.id === 'light_flash' || ability.id === 'blood_rupture') {
+      const burstGroup = new THREE.Group();
+      burstGroup.position.set(f.x, f.y + 1.1, f.z);
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2;
+        const arc = new THREE.Mesh(
+          new THREE.TorusGeometry(2.4, 0.09, 6, 16, Math.PI * 0.45),
+          new THREE.MeshBasicMaterial({ color: cfg.primaryColor, transparent: true, opacity: 0.85 }),
+        );
+        arc.rotation.set(Math.PI / 2 + (k % 2 === 0 ? 0.35 : -0.35), 0, ang);
+        burstGroup.add(arc);
+      }
+      this.scene.add(burstGroup);
+      this.beams.push({ mesh: burstGroup, age: 0, maxAge: 0.42 });
     }
 
     if (ability.range > 12) {
@@ -3611,6 +3685,7 @@ export class ArenaEngine {
     cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
 
+    window.removeEventListener('touchstart', this.onTouchStartWindowBound);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLostBound);
     window.removeEventListener('resize', this.onResizeBound);
     window.removeEventListener('keydown', this.onKeyDownBound);
